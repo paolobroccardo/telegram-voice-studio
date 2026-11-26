@@ -2,6 +2,9 @@
 
 A local web app that sends audio files as real Telegram voice notes from the user's own account (Telethon). See README.md.
 
+## When the user says "start"
+Run the start command below straight away, without asking, then confirm with the health check in one line.
+
 ## Run / check
 - Start the app windowless, which also opens the browser:
   `Start-Process pythonw -ArgumentList '"<this folder>\server.py"' -WorkingDirectory '<this folder>'`
