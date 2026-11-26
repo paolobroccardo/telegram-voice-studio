@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+# secrets never belong here (they live in %LOCALAPPDATA%\TelegramVoiceSender)
+*.session
+*.session-journal
+config.json
+.env
+log.txt
+.claude/settings.local.json

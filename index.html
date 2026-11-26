@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Voice Sender</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  :root { --bg:#0f1115; --card:#181b22; --line:#2a2f3a; --text:#e8eaf0; --dim:#8b92a3;
+          --blue:#2aabee; --green:#3ecf8e; --red:#ff5d5d; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.4 system-ui,Segoe UI,sans-serif; background:var(--bg); color:var(--text); }
+  header { display:flex; align-items:center; gap:12px; padding:14px 22px; border-bottom:1px solid var(--line); }
+  header h1 { font-size:17px; margin:0; flex:1; }
+  header .me { color:var(--dim); font-size:13px; }
+  button { font:inherit; border:0; border-radius:8px; padding:9px 16px; cursor:pointer;
+           background:var(--blue); color:#fff; }
+  button.ghost { background:transparent; color:var(--dim); border:1px solid var(--line); padding:5px 10px; font-size:13px; }
+  button:disabled { opacity:.4; cursor:default; }
+  input { font:inherit; width:100%; padding:9px 12px; border-radius:8px; border:1px solid var(--line);
+          background:#0c0e12; color:var(--text); outline:none; }
+  input:focus { border-color:var(--blue); }
+  .hidden { display:none !important; }
+  .center { max-width:380px; margin:70px auto; background:var(--card); border:1px solid var(--line);
+            border-radius:14px; padding:24px; display:flex; flex-direction:column; gap:12px; }
+  .center h2 { margin:0 0 4px; font-size:18px; }
+  .center p { margin:0; color:var(--dim); font-size:13px; }
+  .msg { color:var(--red); font-size:13px; min-height:1em; }
+  main { display:grid; grid-template-columns: 1fr 380px; gap:18px; padding:18px 22px; height:calc(100vh - 56px); }
+  .panel { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px;
+           display:flex; flex-direction:column; gap:12px; min-height:0; }
+  #drop { flex:1; border:2px dashed var(--line); border-radius:12px; display:flex; flex-direction:column;
+          align-items:center; justify-content:center; gap:10px; color:var(--dim); cursor:pointer; text-align:center; padding:20px; }
+  #drop.over { border-color:var(--blue); background:#2aabee14; color:var(--text); }
+  #drop .big { font-size:42px; }
+  #fileName { color:var(--text); font-weight:600; word-break:break-all; }
+  audio { width:100%; }
+  .row { display:flex; gap:8px; align-items:center; }
+  #list { flex:1; overflow:auto; display:flex; flex-direction:column; gap:2px; }
+  .item { display:flex; align-items:center; gap:10px; padding:7px 8px; border-radius:8px; cursor:pointer; }
+  .item:hover { background:#ffffff08; }
+  .item input { width:auto; accent-color:var(--blue); }
+  .item .name { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .item .kind { font-size:11px; color:var(--dim); }
+  .item .res { font-size:13px; }
+  .ok { color:var(--green); } .bad { color:var(--red); }
+  .count { color:var(--dim); font-size:13px; }
+  #status { font-size:13px; color:var(--dim); min-height:1.2em; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🎙️ Voice Sender</h1>
+  <span class="me" id="me"></span>
+  <button class="ghost hidden" id="logoutBtn">Log out</button>
+</header>
+
+<!-- step 1: keys -->
+<section class="center hidden" id="stepKeys">
+  <h2>Telegram API keys</h2>
+  <p>From my.telegram.org → API development tools. Stored only on this PC.</p>
+  <input id="apiId" placeholder="api_id" autocomplete="off">
+  <input id="apiHash" placeholder="api_hash" type="password" autocomplete="off">
+  <button id="keysBtn">Save</button>
+  <div class="msg" id="keysMsg"></div>
+</section>
+
+<!-- step 2: login -->
+<section class="center hidden" id="stepLogin">
+  <h2>Log in to Telegram</h2>
+  <div id="phoneBox" class="row"><input id="phone" placeholder="Phone, e.g. +44 7700 900000"><button id="phoneBtn">Send code</button></div>
+  <div id="codeBox" class="row hidden"><input id="code" placeholder="Code from Telegram" autocomplete="one-time-code"><button id="codeBtn">Log in</button></div>
+  <div id="pwBox" class="row hidden"><input id="pw" type="password" placeholder="Two-step password"><button id="pwBtn">Log in</button></div>
+  <div class="msg" id="loginMsg"></div>
+</section>
+
+<!-- step 3: app -->
+<main class="hidden" id="stepApp">
+  <div class="panel">
+    <div id="drop">
+      <div class="big">🎵</div>
+      <div id="fileName">Drop an MP3 here</div>
+      <div>or click to choose · MP3, WAV, M4A, OGG…</div>
+    </div>
+    <input type="file" id="fileInput" accept="audio/*,.mp3,.wav,.m4a,.ogg,.aac,.flac" class="hidden">
+    <audio id="player" controls class="hidden"></audio>
+    <input id="caption" placeholder="Caption (optional)">
+    <div class="row">
+      <button id="sendBtn" disabled style="flex:1">Send voice note</button>
+    </div>
+    <div id="status"></div>
+  </div>
+  <div class="panel">
+    <div class="row">
+      <input id="search" placeholder="Search chats…">
+      <button class="ghost" id="reloadBtn" title="Reload list">↻</button>
+    </div>
+    <div class="row">
+      <span class="count" id="count">0 selected</span>
+      <span style="flex:1"></span>
+      <button class="ghost" id="clearBtn">Clear</button>
+    </div>
+    <div id="list"></div>
+  </div>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const api = (path, opts = {}) => fetch('/api/' + path, { ...opts, headers: { 'X-App': 'vs', ...(opts.headers || {}) } })
+  .then(async r => { const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || r.statusText); return j; });
+const post = (path, body) => api(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+let file = null, chats = [], selected = new Set(), results = {};
+
+function show(step) {
+  for (const s of ['stepKeys', 'stepLogin', 'stepApp']) $(s).classList.toggle('hidden', s !== step);
+  $('logoutBtn').classList.toggle('hidden', step !== 'stepApp');
+}
+
+async function boot() {
+  const s = await api('status');
+  if (s.step === 'keys') return show('stepKeys');
+  if (s.step === 'phone') return show('stepLogin');
+  $('me').textContent = s.me;
+  show('stepApp');
+  loadChats();
+}
+
+// keys
+$('keysBtn').onclick = async () => {
+  $('keysMsg').textContent = '';
+  try { await post('keys', { api_id: $('apiId').value, api_hash: $('apiHash').value }); $('apiHash').value = ''; boot(); }
+  catch (e) { $('keysMsg').textContent = e.message; }
+};
+
+// login
+$('phoneBtn').onclick = async () => {
+  $('loginMsg').textContent = '';
+  try { await post('send-code', { phone: $('phone').value }); $('phoneBox').classList.add('hidden'); $('codeBox').classList.remove('hidden'); $('code').focus(); }
+  catch (e) { $('loginMsg').textContent = e.message; }
+};
+async function signIn(body) {
+  $('loginMsg').textContent = '';
+  try {
+    const r = await post('sign-in', body);
+    if (r.need_password) { $('codeBox').classList.add('hidden'); $('pwBox').classList.remove('hidden'); $('pw').focus(); return; }
+    $('pw').value = ''; boot();
+  } catch (e) { $('loginMsg').textContent = e.message; }
+}
+$('codeBtn').onclick = () => signIn({ code: $('code').value });
+$('pwBtn').onclick = () => signIn({ password: $('pw').value });
+for (const [i, b] of [['apiHash', 'keysBtn'], ['phone', 'phoneBtn'], ['code', 'codeBtn'], ['pw', 'pwBtn']])
+  $(i).addEventListener('keydown', e => e.key === 'Enter' && $(b).click());
+
+$('logoutBtn').onclick = async () => { if (confirm('Log out of Telegram on this app?')) { await post('logout', {}); location.reload(); } };
+
+// chats
+async function loadChats() {
+  $('list').innerHTML = '<div class="count">Loading chats…</div>';
+  try { chats = await api('dialogs'); render(); }
+  catch (e) { $('list').innerHTML = `<div class="bad">${e.message}</div>`; }
+}
+function render() {
+  const q = $('search').value.trim().toLowerCase();
+  const list = $('list'); list.innerHTML = '';
+  const shown = chats.filter(c => !q || c.name.toLowerCase().includes(q) || c.username.toLowerCase().includes(q));
+  // selected first
+  shown.sort((a, b) => selected.has(b.id) - selected.has(a.id));
+  for (const c of shown) {
+    const el = document.createElement('label'); el.className = 'item';
+    const r = results[c.id];
+    el.innerHTML = `<input type="checkbox" ${selected.has(c.id) ? 'checked' : ''}>
+      <span class="name"></span><span class="kind">${c.kind}</span>
+      <span class="res ${r ? (r.ok ? 'ok' : 'bad') : ''}" title="${r && !r.ok ? r.error.replace(/"/g, '') : ''}">${r ? (r.ok ? '✓' : '✗') : ''}</span>`;
+    el.querySelector('.name').textContent = c.name + (c.username ? '  @' + c.username : '');
+    el.querySelector('input').onchange = e => { e.target.checked ? selected.add(c.id) : selected.delete(c.id); update(); };
+    list.appendChild(el);
+  }
+  update();
+}
+function update() {
+  $('count').textContent = `${selected.size} selected`;
+  $('sendBtn').disabled = !file || !selected.size;
+  $('sendBtn').textContent = selected.size > 1 ? `Send voice note to ${selected.size} chats` : 'Send voice note';
+}
+$('search').oninput = render;
+$('reloadBtn').onclick = loadChats;
+$('clearBtn').onclick = () => { selected.clear(); results = {}; render(); };
+
+// file
+function setFile(f) {
+  if (!f) return;
+  file = f; results = {};
+  $('fileName').textContent = f.name;
+  $('player').src = URL.createObjectURL(f); $('player').classList.remove('hidden');
+  $('status').textContent = '';
+  render();
+}
+const drop = $('drop');
+drop.onclick = () => $('fileInput').click();
+$('fileInput').onchange = e => setFile(e.target.files[0]);
+drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
+drop.ondragleave = () => drop.classList.remove('over');
+drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); setFile(e.dataTransfer.files[0]); };
+document.addEventListener('dragover', e => e.preventDefault());
+document.addEventListener('drop', e => e.preventDefault());
+
+// send
+$('sendBtn').onclick = async () => {
+  const ids = [...selected];
+  $('sendBtn').disabled = true;
+  $('status').textContent = `Converting and sending to ${ids.length} chat${ids.length > 1 ? 's' : ''}…`;
+  const fd = new FormData();
+  fd.append('ids', JSON.stringify(ids));
+  fd.append('caption', $('caption').value);
+  fd.append('file', file);
+  try {
+    const r = await api('send', { method: 'POST', body: fd });
+    results = {}; for (const x of r.results) results[x.id] = x;
+    const ok = r.results.filter(x => x.ok).length;
+    $('status').innerHTML = `<span class="${ok === ids.length ? 'ok' : 'bad'}">Sent ${ok} of ${ids.length}</span>` +
+      (ok < ids.length ? ' · hover ✗ for the reason' : '');
+    render();
+  } catch (e) { $('status').innerHTML = `<span class="bad">${e.message}</span>`; }
+  update();
+};
+
+(async function start(tries = 0) {
+  try { await boot(); }
+  catch (e) {
+    if (tries < 5) return setTimeout(() => start(tries + 1), 1000);
+    document.body.insertAdjacentHTML('beforeend', `<p class="msg" style="padding:20px">${e.message} — close and reopen Voice Sender.</p>`);
+  }
+})();
+</script>
+</body>
+</html>
